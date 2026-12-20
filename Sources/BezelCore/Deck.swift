@@ -7,17 +7,21 @@ public struct Card: Hashable, Sendable {
     public let deckTitle: String
     public let front: String
     public let back: String
+    /// Set for cards that come from Habbit: Habbit's own card id.
+    public let externalID: String?
 
-    public init(deckID: String, deckTitle: String, front: String, back: String) {
+    public init(deckID: String, deckTitle: String, front: String, back: String, externalID: String? = nil) {
         self.deckID = deckID
         self.deckTitle = deckTitle
         self.front = front
         self.back = back
+        self.externalID = externalID
     }
 
     /// Stable identifier, used to remember learning progress across launches.
     /// Editing a card's text starts it fresh, which is what you want after fixing a mistake.
     public var id: String {
+        if let externalID { return externalID }
         let raw = deckTitle + "\u{1F}" + front + "\u{1F}" + back
         let digest = SHA256.hash(data: Data(raw.utf8))
         return digest.prefix(10).map { String(format: "%02x", $0) }.joined()

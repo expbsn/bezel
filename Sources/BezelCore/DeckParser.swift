@@ -10,7 +10,8 @@ import Foundation
 ///     Term :: Explanation
 ///
 /// A file can hold several decks (one per `# ` heading). Cards that appear before
-/// any `# ` heading belong to a deck named after the file.
+/// any `# ` heading belong to a deck named after the file. `### ` also starts a card.
+/// The same format as Habbit's import.
 public enum DeckParser {
     public static func parse(_ text: String, fileName: String) -> [Deck] {
         let fallbackTitle = (fileName as NSString).deletingPathExtension
@@ -43,6 +44,7 @@ public enum DeckParser {
 
         var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         lines = stripFrontMatter(lines)
+        lines = stripWrappingFence(lines)
 
         for raw in lines {
             let line = raw.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
@@ -61,7 +63,7 @@ public enum DeckParser {
             if let title = heading(trimmed, level: 1) {
                 finishDeck()
                 deckTitle = title
-            } else if let question = heading(trimmed, level: 2) {
+            } else if let question = heading(trimmed, level: 2) ?? heading(trimmed, level: 3) {
                 finishCard()
                 front = question
             } else if let range = trimmed.range(of: " :: ") {
@@ -100,6 +102,18 @@ public enum DeckParser {
         while let first = l.first, first.trimmingCharacters(in: .whitespaces).isEmpty { l = l.dropFirst() }
         while let last = l.last, last.trimmingCharacters(in: .whitespaces).isEmpty { l = l.dropLast() }
         return Array(l)
+    }
+
+    /// Decks copied out of a chat often arrive inside one big ```markdown block.
+    private static func stripWrappingFence(_ lines: [String]) -> [String] {
+        let nonEmpty = lines.indices.filter { !lines[$0].trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let first = nonEmpty.first, let last = nonEmpty.last, first < last,
+              lines[first].trimmingCharacters(in: .whitespaces).hasPrefix("```"),
+              lines[last].trimmingCharacters(in: .whitespaces) == "```" else { return lines }
+        // Only if the block holds headings or :: cards, i.e. it is the deck itself.
+        let inner = lines[(first + 1)..<last]
+        guard inner.contains(where: { $0.hasPrefix("# ") || $0.hasPrefix("## ") || $0.contains(" :: ") }) else { return lines }
+        return Array(inner)
     }
 
     private static func stripFrontMatter(_ lines: [String]) -> [String] {

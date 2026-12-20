@@ -13,6 +13,18 @@ public struct DayStats: Codable, Equatable, Sendable {
     public var correct = 0
     public var wrong = 0
     public var shown = 0
+    /// Time spent answering, in seconds.
+    public var seconds = 0
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        correct = try c.decodeIfPresent(Int.self, forKey: .correct) ?? 0
+        wrong = try c.decodeIfPresent(Int.self, forKey: .wrong) ?? 0
+        shown = try c.decodeIfPresent(Int.self, forKey: .shown) ?? 0
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds) ?? 0
+    }
 }
 
 /// Learning progress, saved as JSON.

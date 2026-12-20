@@ -21,7 +21,10 @@ final class PopupController {
     private let panel: NotchPanel
     private let model = PopupModel()
     private let hosting: FirstMouseHostingView<PopupView>
-    private var completion: ((Outcome) -> Void)?
+    private var completion: ((Outcome, Int) -> Void)?
+    private var shownAt = Date()
+    /// First moment the card had the keyboard: when you started answering.
+    private var engagedAt: Date?
     private var autoClose: DispatchWorkItem?
     private var keyMonitor: Any?
     private(set) var isVisible = false
@@ -48,6 +51,7 @@ final class PopupController {
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: panel, queue: .main) { [weak self] _ in
             guard let self else { return }
             self.model.isKey = true
+            if self.engagedAt == nil { self.engagedAt = Date() }
             if self.model.phase == .question { self.model.focusRequest += 1 }
         }
         NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
@@ -62,7 +66,7 @@ final class PopupController {
 
     // MARK: Showing
 
-    func present(_ item: StudyItem, mode: StudyMode, hotkeyLabel: String, completion: @escaping (Outcome) -> Void) {
+    func present(_ item: StudyItem, mode: StudyMode, hotkeyLabel: String, completion: @escaping (Outcome, Int) -> Void) {
         self.mode = mode
         model.prompt = item.prompt
         model.answer = item.answer
@@ -76,12 +80,14 @@ final class PopupController {
         model.answer = text
         model.deckTitle = ""
         model.phase = .message
-        show(hotkeyLabel: hotkeyLabel) { _ in }
+        show(hotkeyLabel: hotkeyLabel) { _, _ in }
     }
 
-    private func show(hotkeyLabel: String, completion: @escaping (Outcome) -> Void) {
+    private func show(hotkeyLabel: String, completion: @escaping (Outcome, Int) -> Void) {
         autoClose?.cancel()
         self.completion = completion
+        shownAt = Date()
+        engagedAt = nil
         model.hotkeyLabel = hotkeyLabel
         model.input = ""
         model.expanded = false
@@ -214,12 +220,16 @@ final class PopupController {
         isVisible = false
         let done = completion
         completion = nil
+        // Time spent on the card: from when you started answering (or, if you never had to, from when it
+        // appeared), capped so that a card left standing does not count as learning.
+        let cap: TimeInterval = model.phase == .display ? 30 : 90
+        let seconds = Int(min(max(Date().timeIntervalSince(engagedAt ?? shownAt), 0), cap).rounded())
         withAnimation(.easeIn(duration: 0.22)) { model.expanded = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak self] in
             guard let self, !self.isVisible else { return }
             self.panel.orderOut(nil)
         }
-        done?(outcome)
+        done?(outcome, seconds)
     }
 
     // MARK: Screen geometry

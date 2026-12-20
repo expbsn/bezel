@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settings = Settings()
     private lazy var library = DeckLibrary(settings: settings)
     private lazy var store = ProgressStore(url: settings.progressURL)
+    private lazy var habbit = HabbitLibrary(folder: settings.habbitFolder, overlayURL: settings.habbitOverlayURL)
+    private let deviceName = Host.current().localizedName ?? "Mac"
     private let popup = PopupController()
     private var statusItem: NSStatusItem!
     private var timer: Timer?
@@ -105,8 +107,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if popup.isVisible { popup.hotkeyPressed() } else { showCard(force: true) }
     }
 
+    /// True when cards come from Habbit (and Habbit's cards are there).
+    private var usingHabbit: Bool {
+        let found = habbit.reload()
+        switch settings.source {
+        case .habbit?: return found
+        case .folder?: return false
+        case nil: return found
+        }
+    }
+
+    private var enabledHabbitDecks: [Deck] {
+        let off = settings.disabledDecks
+        return habbit.decks.filter { !off.contains($0.id) }
+    }
+
     private func showCard(force: Bool) {
         guard !popup.isVisible else { return }
+        if usingHabbit { showHabbitCard(force: force); return }
         library.reload()
         let mode = settings.mode
         let items = Learner.items(from: library.enabledDecks, direction: settings.direction)
@@ -120,14 +138,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         lastKey = item.key
-        popup.present(item, mode: mode, hotkeyLabel: settings.hotkey.label) { [weak self] outcome in
+        popup.present(item, mode: mode, hotkeyLabel: settings.hotkey.label) { [weak self] outcome, seconds in
             guard let self else { return }
+            if outcome != .later { self.store.bumpStats(on: Date()) { $0.seconds += seconds } }
             switch outcome {
             case .correct: Learner.record(item, correct: true, store: self.store)
             case .wrong: Learner.record(item, correct: false, store: self.store)
             case .shown: Learner.recordShown(item, store: self.store)
             case .later: break
             }
+            self.scheduleNext(afterWrong: outcome == .wrong)
+            self.updateIcon()
+        }
+    }
+
+    /// A card from Habbit: Habbit decides what is due, and every answer goes back to Habbit with the time it took.
+    private func showHabbitCard(force: Bool) {
+        let mode = settings.mode
+        let decks = enabledHabbitDecks
+        guard let item = habbit.next(from: decks, direction: settings.direction, avoiding: lastKey) else {
+            if force {
+                let next = habbit.nextDue(in: decks)
+                popup.presentMessage(tr("All caught up", "Alles gelernt"),
+                                     next.map { tr("Next card from Habbit at \(Self.time($0)).", "Die nächste Karte aus Habbit ist um \(Self.time($0)) fällig.") }
+                                         ?? tr("Add cards in Habbit.", "Lege in Habbit Karten an."),
+                                     hotkeyLabel: settings.hotkey.label)
+            }
+            scheduleNext()
+            return
+        }
+        lastKey = item.card.id
+        popup.present(item, mode: mode, hotkeyLabel: settings.hotkey.label) { [weak self] outcome, seconds in
+            guard let self else { return }
+            let recall: Recall?
+            switch outcome {
+            case .correct: recall = .good
+            case .wrong: recall = .again
+            case .shown: recall = nil
+            case .later:
+                self.scheduleNext()
+                return
+            }
+            do {
+                try self.habbit.record(item, recall: recall, seconds: seconds, device: self.deviceName)
+            } catch {
+                NSLog("Bezel: could not write answer for Habbit: \(error)")
+            }
+            self.store.bumpStats(on: Date()) { stats in
+                stats.seconds += seconds
+                switch outcome {
+                case .correct: stats.correct += 1
+                case .wrong: stats.wrong += 1
+                default: stats.shown += 1
+                }
+            }
+            self.store.save()
             self.scheduleNext(afterWrong: outcome == .wrong)
             self.updateIcon()
         }
@@ -145,12 +210,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         library.reload()
+        let fromHabbit = usingHabbit
         menu.removeAllItems()
 
         let today = store.stats(on: Date())
+        let minutes = today.seconds / 60
         menu.addItem(disabled(settings.mode == .quiz
-            ? tr("Today: \(today.correct) ✓  \(today.wrong) ✗", "Heute: \(today.correct) ✓  \(today.wrong) ✗")
-            : tr("Today: \(today.shown) cards", "Heute: \(today.shown) Karten")))
+            ? tr("Today: \(today.correct) ✓  \(today.wrong) ✗  ·  \(minutes) min", "Heute: \(today.correct) ✓  \(today.wrong) ✗  ·  \(minutes) Min")
+            : tr("Today: \(today.shown) cards  ·  \(minutes) min", "Heute: \(today.shown) Karten  ·  \(minutes) Min")))
+        if fromHabbit {
+            menu.addItem(disabled(tr("Connected to Habbit: minutes count for your city", "Mit Habbit verbunden: Minuten zählen für deine Stadt")))
+        }
         if let until = settings.pausedUntil {
             menu.addItem(disabled(tr("Paused until \(Self.time(until))", "Pausiert bis \(Self.time(until))")))
         } else {
@@ -182,12 +252,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Decks
         let decks = NSMenu()
         let off = settings.disabledDecks
-        if library.decks.isEmpty {
+        let habbitFound = habbit.cardsFileExists
+        let fromHabbitItem = item(tr("Cards from Habbit", "Karten aus Habbit")) { [weak self] in self?.settings.source = .habbit }
+        fromHabbitItem.state = fromHabbit ? .on : .off
+        if !habbitFound {
+            fromHabbitItem.isEnabled = false
+            fromHabbitItem.action = nil
+            fromHabbitItem.toolTip = tr("Open Habbit on your iPhone with iCloud Drive turned on.", "Öffne Habbit auf dem iPhone mit eingeschaltetem iCloud Drive.")
+        }
+        decks.addItem(fromHabbitItem)
+        let fromFolderItem = item(tr("Cards from My Folder", "Karten aus eigenem Ordner")) { [weak self] in self?.settings.source = .folder }
+        fromFolderItem.state = fromHabbit ? .off : .on
+        decks.addItem(fromFolderItem)
+        decks.addItem(.separator())
+
+        let shownDecks = fromHabbit ? habbit.decks : library.decks
+        if shownDecks.isEmpty {
             decks.addItem(disabled(tr("No decks found", "Keine Decks gefunden")))
         }
-        for deck in library.decks {
-            let learned = Learner.learnedCount(of: deck, store: store)
-            let entry = item("\(deck.title)   \(learned)/\(deck.cards.count)") { [weak self] in
+        for deck in shownDecks {
+            let detail = fromHabbit
+                ? tr("\(habbit.dueCount(in: deck)) due", "\(habbit.dueCount(in: deck)) fällig")
+                : "\(Learner.learnedCount(of: deck, store: store))/\(deck.cards.count)"
+            let entry = item("\(deck.title)   \(detail)") { [weak self] in
                 guard let self else { return }
                 var set = self.settings.disabledDecks
                 if set.contains(deck.id) { set.remove(deck.id) } else { set.insert(deck.id) }
@@ -197,13 +284,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.toolTip = deck.fileName
             decks.addItem(entry)
         }
-        decks.addItem(.separator())
-        decks.addItem(item(tr("Import Deck…", "Deck importieren…")) { [weak self] in self?.importDecks() })
+        if !fromHabbit {
+            decks.addItem(.separator())
+            decks.addItem(item(tr("Import Deck…", "Deck importieren…")) { [weak self] in self?.importDecks() })
         decks.addItem(item(tr("Open Decks Folder", "Deck-Ordner öffnen")) { [weak self] in
             guard let self else { return }
             NSWorkspace.shared.open(self.settings.decksFolder)
         })
         decks.addItem(item(tr("Use Another Folder…", "Anderen Ordner wählen…")) { [weak self] in self?.chooseFolder() })
+        }
         menu.addItem(submenu(tr("Decks", "Decks"), decks))
 
         // Mode

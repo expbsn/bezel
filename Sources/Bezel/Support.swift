@@ -94,6 +94,21 @@ final class Settings {
     }
 
     var progressURL: URL { Self.supportFolder.appendingPathComponent("progress.json") }
+    var habbitOverlayURL: URL { Self.supportFolder.appendingPathComponent("habbit-pending.json") }
+
+    enum Source: String { case habbit, folder }
+
+    /// Where cards come from. Without a choice: Habbit when it is there, else the decks folder.
+    var source: Source? {
+        get { Source(rawValue: d.string(forKey: "source") ?? "") }
+        set { d.set(newValue?.rawValue, forKey: "source") }
+    }
+
+    /// Habbit's shared folder in iCloud Drive. `defaults write io.github.expbsn.bezel habbitFolder <path>` overrides it (tests).
+    var habbitFolder: URL {
+        if let path = d.string(forKey: "habbitFolder"), !path.isEmpty { return URL(fileURLWithPath: path, isDirectory: true) }
+        return HabbitSync.macContainerDocuments.appendingPathComponent(HabbitSync.folderName, isDirectory: true)
+    }
 }
 
 // MARK: - Decks folder
