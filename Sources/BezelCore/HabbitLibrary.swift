@@ -91,26 +91,41 @@ public final class HabbitLibrary {
         return Self.item(card, direction: direction, using: &rng)
     }
 
+    /// When a card was last answered, here or in Habbit.
+    public func lastReview(of cardID: String) -> Date? {
+        let habbit = entries[cardID]?.lastReview
+        guard let here = overlay[cardID]?.reviewedAt else { return habbit }
+        return max(here, habbit ?? .distantPast)
+    }
+
+    /// Cards answered this recently are left out of practice, so it moves on and a card
+    /// is not pushed out again and again on the same day.
+    public static let practicePause: TimeInterval = 12 * 3600
+
     /// For when nothing is due: one of the least known cards (shortest interval, fewest
     /// repetitions, most lapses), picked at random among the weakest few so it does not repeat.
-    public func weakest<R: RandomNumberGenerator>(from decks: [Deck], direction: Direction,
+    public func weakest<R: RandomNumberGenerator>(from decks: [Deck], direction: Direction, now: Date = Date(),
                                                   avoiding lastCardID: String? = nil, using rng: inout R) -> StudyItem? {
-        let ranked = decks.flatMap(\.cards).compactMap { card -> (Card, Memory)? in
-            schedule(of: card.id).map { (card, $0.memory) }
+        let ranked = decks.flatMap(\.cards).compactMap { card -> (Card, Memory, Date)? in
+            schedule(of: card.id).map { (card, $0.memory, lastReview(of: card.id) ?? .distantPast) }
         }.sorted { a, b in
             if a.1.interval != b.1.interval { return a.1.interval < b.1.interval }
             if a.1.repetitions != b.1.repetitions { return a.1.repetitions < b.1.repetitions }
             if a.1.lapses != b.1.lapses { return a.1.lapses > b.1.lapses }
-            return a.1.ease < b.1.ease
+            if a.1.ease != b.1.ease { return a.1.ease < b.1.ease }
+            return a.2 < b.2
         }
-        let pool = ranked.count > 1 ? ranked.filter { $0.0.id != lastCardID } : ranked
+        let rested = ranked.filter { now.timeIntervalSince($0.2) >= Self.practicePause }
+        // Everything answered lately: take the ones answered longest ago.
+        let candidates = rested.isEmpty ? ranked.sorted { $0.2 < $1.2 } : rested
+        let pool = candidates.count > 1 ? candidates.filter { $0.0.id != lastCardID } : candidates
         guard let card = pool.prefix(5).randomElement(using: &rng)?.0 else { return nil }
         return Self.item(card, direction: direction, using: &rng)
     }
 
-    public func weakest(from decks: [Deck], direction: Direction, avoiding lastCardID: String? = nil) -> StudyItem? {
+    public func weakest(from decks: [Deck], direction: Direction, now: Date = Date(), avoiding lastCardID: String? = nil) -> StudyItem? {
         var rng = SystemRandomNumberGenerator()
-        return weakest(from: decks, direction: direction, avoiding: lastCardID, using: &rng)
+        return weakest(from: decks, direction: direction, now: now, avoiding: lastCardID, using: &rng)
     }
 
     private static func item<R: RandomNumberGenerator>(_ card: Card, direction: Direction, using rng: inout R) -> StudyItem {

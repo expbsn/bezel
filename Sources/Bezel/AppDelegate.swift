@@ -177,9 +177,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let mode = settings.mode
         let decks = enabledHabbitDecks
         // Nothing due: practise the least known cards instead of showing nothing.
-        let due = habbit.next(from: decks, direction: settings.direction, avoiding: lastKey)
-        let practice = due == nil
-        guard let item = due ?? habbit.weakest(from: decks, direction: settings.direction, avoiding: lastKey) else {
+        guard let item = habbit.next(from: decks, direction: settings.direction, avoiding: lastKey)
+                ?? habbit.weakest(from: decks, direction: settings.direction, avoiding: lastKey) else {
             if force {
                 popup.presentMessage(tr("No cards yet", "Noch keine Karten"), tr("Add cards in Habbit.", "Lege in Habbit Karten an."),
                                      hotkeyLabel: settings.hotkey.label)
@@ -192,8 +191,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             let recall: Recall?
             switch outcome {
-            // A practice card known early keeps its schedule (minutes still count); a miss is real news for Habbit.
-            case .correct: recall = practice ? nil : .good
+            // Practice answers count like any other: practice only picks cards with short intervals,
+            // and a card answered in the last hours is not picked again (HabbitLibrary.practicePause).
+            case .correct: recall = .good
             case .wrong: recall = .again
             case .shown: recall = nil
             case .later:

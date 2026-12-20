@@ -116,6 +116,32 @@ final class HabbitSyncTests: XCTestCase {
         XCTAssertEqual(Set(counts.keys), ["C2", "C3"])
     }
 
+    func testPracticeMovesOnAfterAnAnswer() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var file = sampleFile(now: now)
+        // Five weak cards and one strong one, nothing due.
+        let weak = Memory(interval: 1, ease: 2.15, repetitions: 1, lapses: 1)
+        file.decks[0].cards = (1...6).map { i in
+            .init(id: "W\(i)", front: "f\(i)", back: "b\(i)", due: now.addingTimeInterval(86400),
+                  lastReview: now.addingTimeInterval(-86400), memory: i == 6 ? Memory(interval: 30, repetitions: 6) : weak)
+        }
+        let library = HabbitLibrary(folder: folder, overlayURL: nil)
+        library.apply(file)
+
+        // Answer every card practice offers: none comes back while others have rested longer.
+        var seen: [String] = []
+        var t = now
+        for _ in 0..<6 {
+            let item = try XCTUnwrap(library.weakest(from: library.decks, direction: .frontToBack, now: t, avoiding: seen.last))
+            seen.append(item.card.id)
+            try library.record(item, recall: .good, seconds: 5, device: "Test", now: t)
+            t = t.addingTimeInterval(600)
+        }
+        XCTAssertEqual(Set(seen).count, 6, "\(seen)")
+        // A correct practice answer moved the card on: three days instead of one.
+        XCTAssertEqual(library.schedule(of: "W1")?.memory.interval, 3)
+    }
+
     func testOverlayIsDroppedOnceHabbitCaughtUp() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let library = HabbitLibrary(folder: folder, overlayURL: nil)

@@ -153,7 +153,7 @@ Habbit (iPhone) has flashcards of its own. With Bezel they become one: Bezel ask
 It works through iCloud Drive, nothing to set up: when Habbit's folder is there (`iCloud Drive/Habbit/Bezel`), Bezel uses it. The first time, macOS asks whether Bezel may access files in iCloud Drive: allow it. You can switch between Habbit's cards and your own folder in Menu → Decks.
 
 - Habbit writes `cards.json`: every deck and card and when it is due (Habbit's SM-2 schedule).
-- Bezel asks only cards that are due and writes one small file per answer into `reviews/`, with the time it took (capped at 90 seconds).
+- Bezel asks the cards that are due. When nothing is due, it practises your weakest cards (shortest interval, most mistakes), each at most once in 12 hours. Every answer becomes one small file in `reviews/`, with the time it took (capped at 90 seconds).
 - Habbit applies each answer to its card, books the time as a study session for the city and deletes the file.
 
 Bezel never changes Habbit's data directly and Habbit never edits a file Bezel writes, so the two can't overwrite each other. The format lives in [`HabbitSync.swift`](Sources/BezelCore/HabbitSync.swift).
