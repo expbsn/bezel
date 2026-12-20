@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/expbsn/bezel/releases/latest"><img src="https://img.shields.io/github/v/release/expbsn/bezel?label=download&color=111111" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/macOS-13%2B-111111" alt="macOS 13 or newer">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111" alt="MIT license"></a>
+  <a href="https://github.com/expbsn/bezel/releases/latest"><img src="https://img.shields.io/github/v/release/expbsn/bezel?label=download&color=4c5fd7" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-4c5fd7" alt="macOS 13 or newer">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4c5fd7" alt="MIT license"></a>
 </p>
 
 <p align="center">
