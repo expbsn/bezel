@@ -91,6 +91,31 @@ final class HabbitSyncTests: XCTestCase {
         XCTAssertEqual(reviews[0].deckID, "D1")
     }
 
+    func testPractisesTheWeakestCardsWhenNothingIsDue() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var file = sampleFile(now: now)
+        var strong = Memory(); strong.interval = 20; strong.repetitions = 5
+        var shaky = Memory(); shaky.interval = 1; shaky.repetitions = 1; shaky.lapses = 3
+        var known = Memory(); known.interval = 1; known.repetitions = 1
+        for (i, m) in [strong, shaky, known].enumerated() {
+            file.decks[0].cards[i].memory = m
+            file.decks[0].cards[i].due = now.addingTimeInterval(86400)
+        }
+        let library = HabbitLibrary(folder: folder, overlayURL: nil)
+        library.apply(file)
+        XCTAssertNil(library.next(from: library.decks, direction: .frontToBack, now: now))
+
+        // All three are among the weakest few here; the card just shown is left out.
+        var counts: [String: Int] = [:]
+        var rng = SystemRandomNumberGenerator()
+        for _ in 0..<200 {
+            let id = try XCTUnwrap(library.weakest(from: library.decks, direction: .frontToBack, avoiding: "C1", using: &rng)).card.id
+            counts[id, default: 0] += 1
+        }
+        XCTAssertNil(counts["C1"]) // avoided
+        XCTAssertEqual(Set(counts.keys), ["C2", "C3"])
+    }
+
     func testOverlayIsDroppedOnceHabbitCaughtUp() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let library = HabbitLibrary(folder: folder, overlayURL: nil)

@@ -88,6 +88,32 @@ public final class HabbitLibrary {
         }
         let pool = due.count > 1 ? due.filter { $0.0.id != lastCardID } : due
         guard let card = pool.min(by: { $0.1 < $1.1 })?.0 else { return nil }
+        return Self.item(card, direction: direction, using: &rng)
+    }
+
+    /// For when nothing is due: one of the least known cards (shortest interval, fewest
+    /// repetitions, most lapses), picked at random among the weakest few so it does not repeat.
+    public func weakest<R: RandomNumberGenerator>(from decks: [Deck], direction: Direction,
+                                                  avoiding lastCardID: String? = nil, using rng: inout R) -> StudyItem? {
+        let ranked = decks.flatMap(\.cards).compactMap { card -> (Card, Memory)? in
+            schedule(of: card.id).map { (card, $0.memory) }
+        }.sorted { a, b in
+            if a.1.interval != b.1.interval { return a.1.interval < b.1.interval }
+            if a.1.repetitions != b.1.repetitions { return a.1.repetitions < b.1.repetitions }
+            if a.1.lapses != b.1.lapses { return a.1.lapses > b.1.lapses }
+            return a.1.ease < b.1.ease
+        }
+        let pool = ranked.count > 1 ? ranked.filter { $0.0.id != lastCardID } : ranked
+        guard let card = pool.prefix(5).randomElement(using: &rng)?.0 else { return nil }
+        return Self.item(card, direction: direction, using: &rng)
+    }
+
+    public func weakest(from decks: [Deck], direction: Direction, avoiding lastCardID: String? = nil) -> StudyItem? {
+        var rng = SystemRandomNumberGenerator()
+        return weakest(from: decks, direction: direction, avoiding: lastCardID, using: &rng)
+    }
+
+    private static func item<R: RandomNumberGenerator>(_ card: Card, direction: Direction, using rng: inout R) -> StudyItem {
         let side: Side
         switch direction {
         case .frontToBack: side = .front

@@ -169,12 +169,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showHabbitCard(force: Bool) {
         let mode = settings.mode
         let decks = enabledHabbitDecks
-        guard let item = habbit.next(from: decks, direction: settings.direction, avoiding: lastKey) else {
+        // Nothing due: practise the least known cards instead of showing nothing.
+        let due = habbit.next(from: decks, direction: settings.direction, avoiding: lastKey)
+        let practice = due == nil
+        guard let item = due ?? habbit.weakest(from: decks, direction: settings.direction, avoiding: lastKey) else {
             if force {
-                let next = habbit.nextDue(in: decks)
-                popup.presentMessage(tr("All caught up", "Alles gelernt"),
-                                     next.map { tr("Next card from Habbit at \(Self.time($0)).", "Die nächste Karte aus Habbit ist um \(Self.time($0)) fällig.") }
-                                         ?? tr("Add cards in Habbit.", "Lege in Habbit Karten an."),
+                popup.presentMessage(tr("No cards yet", "Noch keine Karten"), tr("Add cards in Habbit.", "Lege in Habbit Karten an."),
                                      hotkeyLabel: settings.hotkey.label)
             }
             scheduleNext()
@@ -185,7 +185,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             let recall: Recall?
             switch outcome {
-            case .correct: recall = .good
+            // A practice card known early keeps its schedule (minutes still count); a miss is real news for Habbit.
+            case .correct: recall = practice ? nil : .good
             case .wrong: recall = .again
             case .shown: recall = nil
             case .later:
@@ -239,6 +240,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let minutes = max(0, Int(nextShow.timeIntervalSinceNow / 60))
             menu.addItem(disabled(minutes == 0 ? tr("Next card: now", "Nächste Karte: gleich")
                                                : tr("Next card in \(minutes) min", "Nächste Karte in \(minutes) Min")))
+            if fromHabbit, !enabledHabbitDecks.isEmpty, habbit.next(from: enabledHabbitDecks, direction: settings.direction) == nil {
+                menu.addItem(disabled(tr("Nothing due: practising your weakest cards", "Nichts fällig: Bezel übt deine schwächsten Karten")))
+            }
         }
         menu.addItem(.separator())
 
@@ -463,6 +467,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let f = DateFormatter()
         f.dateStyle = Calendar.current.isDateInToday(date) ? .none : .short
         f.timeStyle = .short
+        f.doesRelativeDateFormatting = true
         return f.string(from: date)
     }
 }
