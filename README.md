@@ -94,7 +94,7 @@ Due cards come first, missed cards before everything else; otherwise you get a n
 
 Habbit (iPhone) has flashcards of its own. With Bezel they become one: Bezel asks Habbit's cards on the Mac, and every answer counts in Habbit, both for the card's schedule and as learning minutes.
 
-It works through iCloud Drive, nothing to set up: when Habbit's folder is there (`iCloud Drive/Habbit/Bezel`), Bezel uses it. You can switch between Habbit's cards and your own folder in Menu → Decks.
+It works through iCloud Drive, nothing to set up: when Habbit's folder is there (`iCloud Drive/Habbit/Bezel`), Bezel uses it. The first time, macOS asks whether Bezel may access files in iCloud Drive: allow it. You can switch between Habbit's cards and your own folder in Menu → Decks.
 
 - Habbit writes `cards.json`: every deck and card and when it is due (Habbit's SM-2 schedule).
 - Bezel asks only cards that are due and writes one small file per answer into `reviews/`, with the time it took (capped at 90 seconds).
