@@ -92,7 +92,7 @@ Due cards come first, missed cards before everything else; otherwise you get a n
 
 ## Learning together with Habbit
 
-[Habbit](https://apps.apple.com/) (iPhone) has flashcards of its own. With Bezel they become one: Bezel asks Habbit's cards on the Mac, and every answer counts in Habbit, both for the card's schedule and as learning minutes.
+Habbit (iPhone) has flashcards of its own. With Bezel they become one: Bezel asks Habbit's cards on the Mac, and every answer counts in Habbit, both for the card's schedule and as learning minutes.
 
 It works through iCloud Drive, nothing to set up: when Habbit's folder is there (`iCloud Drive/Habbit/Bezel`), Bezel uses it. You can switch between Habbit's cards and your own folder in Menu → Decks.
 
