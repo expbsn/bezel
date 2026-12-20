@@ -32,7 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         library.installSampleDeckIfEmpty()
 
-        if !settings.hasLaunchedBefore {
+        if !Self.isInstalled {
+            // Dev builds (e.g. build/Bezel.app) never start at login.
+            if launchesAtLogin { setLaunchAtLogin(false) }
+        } else if !settings.hasLaunchedBefore {
             settings.hasLaunchedBefore = true
             setLaunchAtLogin(true)
         }
@@ -313,6 +316,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private var launchesAtLogin: Bool { SMAppService.mainApp.status == .enabled }
+
+    /// True when running from /Applications or ~/Applications.
+    private static var isInstalled: Bool {
+        let path = Bundle.main.bundleURL.deletingLastPathComponent().standardizedFileURL.path
+        return path == "/Applications" || path == NSHomeDirectory() + "/Applications"
+    }
 
     private func setLaunchAtLogin(_ on: Bool) {
         guard Bundle.main.bundleIdentifier != nil else { return } // not running as .app
