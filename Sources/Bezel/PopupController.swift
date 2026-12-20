@@ -40,6 +40,8 @@ final class PopupController {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         panel.isMovable = false
         panel.hidesOnDeactivate = false
+        // "Hide Others" (⌥⌘H) in another app hides Bezel too: the card must stay, it counts as open until answered.
+        panel.canHide = false
         panel.isReleasedWhenClosed = false
         panel.becomesKeyOnlyIfNeeded = false
 
@@ -115,6 +117,13 @@ final class PopupController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
             withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { self.model.expanded = true }
         }
+    }
+
+    /// A card counts as open until it is answered. If something still took it off the screen, put it back.
+    func bringBack() {
+        guard isVisible, !panel.isVisible else { return }
+        layout(on: Self.targetScreen())
+        panel.orderFrontRegardless()
     }
 
     /// Sizes the panel to the content and pins it to the top centre of the screen.

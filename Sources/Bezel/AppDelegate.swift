@@ -99,7 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Scheduling
 
     private func tick() {
-        guard !popup.isVisible, !screenLocked, settings.pausedUntil == nil else { return }
+        if popup.isVisible { popup.bringBack(); return }
+        guard !screenLocked, settings.pausedUntil == nil else { return }
         updateIcon()
         guard Date() >= nextShow else { return }
         // Wait until you are back at the computer.
@@ -143,7 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showCard(force: Bool) {
-        guard !popup.isVisible else { return }
+        guard !popup.isVisible else { popup.bringBack(); return }
         if usingHabbit { showHabbitCard(force: force); return }
         library.reload()
         let mode = settings.mode
