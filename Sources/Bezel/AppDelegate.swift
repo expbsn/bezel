@@ -1,0 +1,360 @@
+import AppKit
+import ServiceManagement
+import UniformTypeIdentifiers
+import BezelCore
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let settings = Settings()
+    private lazy var library = DeckLibrary(settings: settings)
+    private lazy var store = ProgressStore(url: settings.progressURL)
+    private let popup = PopupController()
+    private var statusItem: NSStatusItem!
+    private var timer: Timer?
+
+    private var nextShow = Date().addingTimeInterval(90)
+    private var lastKey: String?
+    private var screenLocked = false
+
+    // MARK: Launch
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--render-previews"), i + 1 < args.count {
+            PreviewRenderer.run(into: args[i + 1])
+            exit(0)
+        }
+
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+        updateIcon()
+
+        library.installSampleDeckIfEmpty()
+
+        if !settings.hasLaunchedBefore {
+            settings.hasLaunchedBefore = true
+            setLaunchAtLogin(true)
+        }
+
+        HotKey.shared.action = { [weak self] in self?.hotkeyPressed() }
+        HotKey.shared.register(settings.hotkey)
+
+        let dnc = DistributedNotificationCenter.default()
+        dnc.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in self?.screenLocked = true }
+        dnc.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.screenLocked = false
+            self?.postpone(atLeast: 60)
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.postpone(atLeast: 60)
+        }
+
+        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
+
+        if CommandLine.arguments.contains("--show-now") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.showCard(force: true) }
+            let args = CommandLine.arguments
+            if let i = args.firstIndex(of: "--demo-answer"), i + 1 < args.count {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.popup.debugAnswer(args[i + 1]) }
+            }
+        }
+    }
+
+    /// "Open with Bezel" / dropping .md files on the app imports them.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let n = library.importFiles(urls)
+        if n > 0 {
+            popup.presentMessage(tr("Imported", "Importiert"),
+                                 tr("\(n) file(s) added to your decks.", "\(n) Datei(en) zu deinen Decks hinzugefügt."),
+                                 hotkeyLabel: settings.hotkey.label)
+        }
+    }
+
+    // MARK: Scheduling
+
+    private func tick() {
+        guard !popup.isVisible, !screenLocked, settings.pausedUntil == nil else { return }
+        updateIcon()
+        guard Date() >= nextShow else { return }
+        // Wait until you are back at the computer.
+        guard Self.idleSeconds() < 90 else { return }
+        showCard(force: false)
+    }
+
+    private func scheduleNext(afterWrong: Bool = false) {
+        var seconds = Double(settings.interval * 60) * Double.random(in: 0.8...1.2)
+        if afterWrong && settings.repeatWrongSoon {
+            seconds = min(seconds, Learner.intervals[0] + Double.random(in: 20...80))
+        }
+        nextShow = Date().addingTimeInterval(seconds)
+    }
+
+    private func postpone(atLeast seconds: TimeInterval) {
+        nextShow = max(nextShow, Date().addingTimeInterval(seconds))
+    }
+
+    private static func idleSeconds() -> TimeInterval {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    }
+
+    private func hotkeyPressed() {
+        if popup.isVisible { popup.hotkeyPressed() } else { showCard(force: true) }
+    }
+
+    private func showCard(force: Bool) {
+        guard !popup.isVisible else { return }
+        library.reload()
+        let mode = settings.mode
+        let items = Learner.items(from: library.enabledDecks, direction: settings.direction)
+        guard let item = Learner.next(from: items, store: store, mode: mode, avoiding: lastKey) else {
+            if force {
+                popup.presentMessage(tr("No cards yet", "Noch keine Karten"),
+                                     tr("Import a Markdown deck from the menu bar.", "Importiere ein Markdown-Deck über die Menüleiste."),
+                                     hotkeyLabel: settings.hotkey.label)
+            }
+            scheduleNext()
+            return
+        }
+        lastKey = item.key
+        popup.present(item, mode: mode, hotkeyLabel: settings.hotkey.label) { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .correct: Learner.record(item, correct: true, store: self.store)
+            case .wrong: Learner.record(item, correct: false, store: self.store)
+            case .shown: Learner.recordShown(item, store: self.store)
+            case .later: break
+            }
+            self.scheduleNext(afterWrong: outcome == .wrong)
+            self.updateIcon()
+        }
+    }
+
+    // MARK: Menu
+
+    private func updateIcon() {
+        let paused = settings.pausedUntil != nil
+        let image = NSImage(systemSymbolName: paused ? "pause.circle" : "rectangle.topthird.inset.filled",
+                            accessibilityDescription: "Bezel")
+        image?.isTemplate = true
+        statusItem.button?.image = image
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        library.reload()
+        menu.removeAllItems()
+
+        let today = store.stats(on: Date())
+        menu.addItem(disabled(settings.mode == .quiz
+            ? tr("Today: \(today.correct) ✓  \(today.wrong) ✗", "Heute: \(today.correct) ✓  \(today.wrong) ✗")
+            : tr("Today: \(today.shown) cards", "Heute: \(today.shown) Karten")))
+        if let until = settings.pausedUntil {
+            menu.addItem(disabled(tr("Paused until \(Self.time(until))", "Pausiert bis \(Self.time(until))")))
+        } else {
+            let minutes = max(0, Int(nextShow.timeIntervalSinceNow / 60))
+            menu.addItem(disabled(minutes == 0 ? tr("Next card: now", "Nächste Karte: gleich")
+                                               : tr("Next card in \(minutes) min", "Nächste Karte in \(minutes) Min")))
+        }
+        menu.addItem(.separator())
+
+        menu.addItem(item(tr("Show a card now", "Jetzt eine Karte") + "   " + settings.hotkey.label) { [weak self] in
+            self?.showCard(force: true)
+        })
+
+        let pause = NSMenu()
+        if settings.pausedUntil != nil {
+            pause.addItem(item(tr("Resume", "Fortsetzen")) { [weak self] in self?.setPause(nil) })
+            pause.addItem(.separator())
+        }
+        for (label, minutes) in [(tr("30 minutes", "30 Minuten"), 30), (tr("1 hour", "1 Stunde"), 60), (tr("3 hours", "3 Stunden"), 180)] {
+            pause.addItem(item(label) { [weak self] in self?.setPause(Date().addingTimeInterval(Double(minutes * 60))) })
+        }
+        pause.addItem(item(tr("Until tomorrow", "Bis morgen")) { [weak self] in
+            let tomorrow = Calendar.current.startOfDay(for: Date().addingTimeInterval(86400)).addingTimeInterval(8 * 3600)
+            self?.setPause(tomorrow)
+        })
+        menu.addItem(submenu(settings.pausedUntil != nil ? tr("Paused", "Pausiert") : tr("Pause", "Pausieren"), pause))
+        menu.addItem(.separator())
+
+        // Decks
+        let decks = NSMenu()
+        let off = settings.disabledDecks
+        if library.decks.isEmpty {
+            decks.addItem(disabled(tr("No decks found", "Keine Decks gefunden")))
+        }
+        for deck in library.decks {
+            let learned = Learner.learnedCount(of: deck, store: store)
+            let entry = item("\(deck.title)   \(learned)/\(deck.cards.count)") { [weak self] in
+                guard let self else { return }
+                var set = self.settings.disabledDecks
+                if set.contains(deck.id) { set.remove(deck.id) } else { set.insert(deck.id) }
+                self.settings.disabledDecks = set
+            }
+            entry.state = off.contains(deck.id) ? .off : .on
+            entry.toolTip = deck.fileName
+            decks.addItem(entry)
+        }
+        decks.addItem(.separator())
+        decks.addItem(item(tr("Import Deck…", "Deck importieren…")) { [weak self] in self?.importDecks() })
+        decks.addItem(item(tr("Open Decks Folder", "Deck-Ordner öffnen")) { [weak self] in
+            guard let self else { return }
+            NSWorkspace.shared.open(self.settings.decksFolder)
+        })
+        decks.addItem(item(tr("Use Another Folder…", "Anderen Ordner wählen…")) { [weak self] in self?.chooseFolder() })
+        menu.addItem(submenu(tr("Decks", "Decks"), decks))
+
+        // Mode
+        let modes = NSMenu()
+        for (mode, label) in [(StudyMode.quiz, tr("Quiz me", "Abfragen")), (.show, tr("Just show cards", "Nur anzeigen"))] {
+            let e = item(label) { [weak self] in self?.settings.mode = mode }
+            e.state = settings.mode == mode ? .on : .off
+            modes.addItem(e)
+        }
+        menu.addItem(submenu(tr("Mode", "Modus"), modes))
+
+        // Direction
+        let directions = NSMenu()
+        for (dir, label) in [(Direction.frontToBack, tr("Show front → answer back", "Vorderseite zeigen → Rückseite")),
+                             (.backToFront, tr("Show back → answer front", "Rückseite zeigen → Vorderseite")),
+                             (.mixed, tr("Mixed", "Gemischt"))] {
+            let e = item(label) { [weak self] in self?.settings.direction = dir }
+            e.state = settings.direction == dir ? .on : .off
+            directions.addItem(e)
+        }
+        menu.addItem(submenu(tr("Side", "Seite"), directions))
+
+        // Interval
+        let intervals = NSMenu()
+        for minutes in [2, 5, 10, 15, 20, 30, 45, 60] {
+            let e = item(tr("Every \(minutes) min", "Alle \(minutes) Min")) { [weak self] in
+                self?.settings.interval = minutes
+                self?.scheduleNext()
+            }
+            e.state = settings.interval == minutes ? .on : .off
+            intervals.addItem(e)
+        }
+        menu.addItem(submenu(tr("Frequency", "Häufigkeit"), intervals))
+
+        // Hotkey
+        let hotkeys = NSMenu()
+        for (index, preset) in HotkeyPreset.all.enumerated() {
+            let e = item(preset.label) { [weak self] in
+                self?.settings.hotkeyIndex = index
+                HotKey.shared.register(preset)
+            }
+            e.state = settings.hotkeyIndex == index ? .on : .off
+            hotkeys.addItem(e)
+        }
+        menu.addItem(submenu(tr("Shortcut", "Tastenkürzel"), hotkeys))
+
+        let repeatItem = item(tr("Repeat Missed Cards Soon", "Falsche Karten bald wiederholen")) { [weak self] in
+            guard let self else { return }
+            self.settings.repeatWrongSoon.toggle()
+        }
+        repeatItem.state = settings.repeatWrongSoon ? .on : .off
+        menu.addItem(repeatItem)
+
+        let login = item(tr("Open at Login", "Bei Anmeldung starten")) { [weak self] in
+            guard let self else { return }
+            self.setLaunchAtLogin(!self.launchesAtLogin)
+        }
+        login.state = launchesAtLogin ? .on : .off
+        menu.addItem(login)
+
+        menu.addItem(.separator())
+        menu.addItem(item(tr("Reset Progress…", "Fortschritt zurücksetzen…")) { [weak self] in self?.confirmReset() })
+        menu.addItem(item(tr("Help & Deck Format", "Hilfe & Deck-Format")) {
+            NSWorkspace.shared.open(URL(string: "https://github.com/expbsn/bezel#deck-format")!)
+        })
+        let quit = NSMenuItem(title: tr("Quit Bezel", "Bezel beenden"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quit)
+    }
+
+    // MARK: Actions
+
+    private func setPause(_ until: Date?) {
+        settings.pausedUntil = until
+        if until == nil { nextShow = Date().addingTimeInterval(60) } else { nextShow = until! }
+        updateIcon()
+    }
+
+    private func importDecks() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = tr("Import Markdown Decks", "Markdown-Decks importieren")
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = DeckLibrary.extensions.compactMap { UTType(filenameExtension: $0) }
+        guard panel.runModal() == .OK else { return }
+        library.importFiles(panel.urls)
+    }
+
+    private func chooseFolder() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = tr("Choose a Folder with Markdown Decks", "Ordner mit Markdown-Decks wählen")
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = settings.decksFolder
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        settings.decksFolder = url
+        library.reload()
+    }
+
+    private func confirmReset() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = tr("Reset all learning progress?", "Gesamten Lernfortschritt zurücksetzen?")
+        alert.informativeText = tr("Your decks stay. This cannot be undone.", "Deine Decks bleiben erhalten. Das lässt sich nicht rückgängig machen.")
+        alert.addButton(withTitle: tr("Reset", "Zurücksetzen"))
+        alert.addButton(withTitle: tr("Cancel", "Abbrechen"))
+        if alert.runModal() == .alertFirstButtonReturn { store.reset() }
+    }
+
+    private var launchesAtLogin: Bool { SMAppService.mainApp.status == .enabled }
+
+    private func setLaunchAtLogin(_ on: Bool) {
+        guard Bundle.main.bundleIdentifier != nil else { return } // not running as .app
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            NSLog("Bezel: login item: \(error)")
+        }
+    }
+
+    // MARK: Menu helpers
+
+    private func item(_ title: String, _ action: @escaping () -> Void) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(ClosureTarget.run), keyEquivalent: "")
+        let target = ClosureTarget(action)
+        item.target = target
+        item.representedObject = target // keep alive
+        return item
+    }
+
+    private func disabled(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }
+
+    private func submenu(_ title: String, _ menu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
+    }
+
+    private static func time(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateStyle = Calendar.current.isDateInToday(date) ? .none : .short
+        f.timeStyle = .short
+        return f.string(from: date)
+    }
+}
+
+final class ClosureTarget: NSObject {
+    let action: () -> Void
+    init(_ action: @escaping () -> Void) { self.action = action }
+    @objc func run() { action() }
+}

@@ -1,0 +1,22 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - name: Build universal app
+        run: VERSION="${GITHUB_REF_NAME#v}" ./scripts/build-app.sh --universal
+      - name: Zip
+        run: cd build && ditto -c -k --keepParent Bezel.app Bezel.zip
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/Bezel.zip --title "Bezel $GITHUB_REF_NAME" --generate-notes
