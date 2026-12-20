@@ -1,17 +1,64 @@
-# Bezel
-
-Learn vocabulary while you work. Every few minutes a small black card drops out of your MacBook's notch (or the top of the screen), asks you something, and stays until you answer.
-
 <p align="center">
-  <img src="docs/question.png" width="420" alt="A card asking '今週' with an Answer field">
-  <img src="docs/wrong.png" width="420" alt="A wrong answer crossed out, with the right answer below">
+  <img src="docs/icon.png" width="112" height="112" alt="Bezel app icon">
 </p>
 
-- **Your decks are plain Markdown files.** Write them in any editor, keep them in Obsidian, share them on GitHub.
-- **Quiz or just show.** Type the answer, or just look at both sides as a reminder.
-- **Front, back or mixed.** Choose which side you are asked.
-- **Missed cards come back soon.** A card you get wrong returns within minutes, then less and less often as you learn it (spaced repetition).
-- **Out of your way.** The card never steals your keyboard. It appears, you finish your sentence, then press a shortcut to answer.
+<h1 align="center">Bezel</h1>
+
+<p align="center">
+  <strong>Learn while you work.</strong><br>
+  Flashcards that drop out of your MacBook's notch, ask you one thing, and get out of the way.
+</p>
+
+<p align="center">
+  <a href="https://github.com/expbsn/bezel/releases/latest"><img src="https://img.shields.io/github/v/release/expbsn/bezel?label=download&color=111111" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-111111" alt="macOS 13 or newer">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <img src="docs/hero.webp" width="780" alt="A black card drops out of the notch over a document, asks 今週, the answer 'this week' is typed and checked; a second card asks 猫 and the wrong answer 'dog' is crossed out next to 'cat'">
+</p>
+
+<p align="center">
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="#deck-format">Deck format</a> ·
+  <a href="#learning-together-with-habbit">Habbit for iPhone</a>
+</p>
+
+<br>
+
+Vocabulary sticks when you see it often, not when you sit down for an hour once a week. Bezel turns the moments you already spend at your Mac into practice: every few minutes a small black card asks one question, waits until you answer, and disappears again. Ten seconds each, and by the end of the day you have gone through a deck without ever opening it.
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <strong>Never in your way</strong><br>
+      The card doesn't take your keyboard. Finish your sentence, then press <kbd>ctrl</kbd> <kbd>shift</kbd> <kbd>space</kbd> to answer, or <kbd>esc</kbd> for later.
+    </td>
+    <td width="33%" valign="top">
+      <strong>Missed cards come back</strong><br>
+      Got one wrong? It returns within minutes, then less and less often as you learn it: spaced repetition without thinking about it.
+    </td>
+    <td width="33%" valign="top">
+      <strong>Forgiving answers</strong><br>
+      Case, accents and a small typo don't count against you, and for <code>house, home</code> either word is right.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <strong>Decks are Markdown</strong><br>
+      One <code>.md</code> file per deck. Write them in any editor, keep them in Obsidian, share them on GitHub.
+    </td>
+    <td valign="top">
+      <strong>Quiz or just look</strong><br>
+      Type the answer, or just see both sides as a reminder. Front, back or mixed.
+    </td>
+    <td valign="top">
+      <strong>Counts in Habbit</strong><br>
+      With <a href="#learning-together-with-habbit">Habbit</a> on your iPhone, the Mac and the phone share one schedule, and your minutes count for your city.
+    </td>
+  </tr>
+</table>
 
 ## Install
 
@@ -19,20 +66,27 @@ Learn vocabulary while you work. Every few minutes a small black card drops out 
 curl -fsSL https://raw.githubusercontent.com/expbsn/bezel/main/install.sh | bash
 ```
 
-This downloads the latest release (or builds it from source if there is none, which needs `xcode-select --install`), puts `Bezel.app` into `/Applications` and starts it. Requires macOS 13 or newer.
+That's it: the script downloads the latest release, puts `Bezel.app` into `/Applications` and starts it. Bezel lives in the menu bar and opens at login. Requires macOS 13 or newer; a sample deck is included so you see a card within a minute or two.
 
-Or build a DMG to drag into Applications (signed and notarized when a Developer ID certificate is available, see the top of the script):
+<details>
+<summary>Other ways to install</summary>
+
+Download `Bezel.zip` from the [latest release](https://github.com/expbsn/bezel/releases/latest) and move the app to Applications.
+
+Build a DMG (signed and notarized when a Developer ID certificate is available, see the top of the script):
 
 ```bash
 make dmg
 ```
 
-To build it yourself:
+Or build from source (needs `xcode-select --install`):
 
 ```bash
 git clone https://github.com/expbsn/bezel.git && cd bezel
 make install
 ```
+
+</details>
 
 ## Use
 
@@ -115,6 +169,7 @@ Add `-s -- --purge` to also delete your decks and progress.
 ```bash
 swift test          # parser, answer checking, scheduling
 make run            # build build/Bezel.app and show a card right away
+./scripts/make-hero.sh   # re-render the animation at the top of this page
 ```
 
 The code is split into `BezelCore` (deck parsing, answer checking, scheduling; no UI) and `Bezel` (the menu bar app, the notch panel in SwiftUI, a Carbon global hotkey that needs no accessibility permission).

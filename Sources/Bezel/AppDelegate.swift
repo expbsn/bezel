@@ -25,6 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             PreviewRenderer.run(into: args[i + 1])
             exit(0)
         }
+        if let i = args.firstIndex(of: "--render-hero"), i + 1 < args.count {
+            HeroRenderer.run(into: args[i + 1])
+            exit(0)
+        }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let menu = NSMenu()

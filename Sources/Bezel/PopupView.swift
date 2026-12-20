@@ -62,6 +62,9 @@ final class PopupModel: ObservableObject {
     var hotkeyLabel = "ctrl + shift + space"
     /// README images: ImageRenderer cannot draw text fields.
     var isPreview = false
+    /// README animation: how far the card is out of the notch (0…1), drawn without SwiftUI animation.
+    var previewReveal: CGFloat?
+    var previewCaret = true
     var collapsedSize = CGSize(width: 200, height: 0)
     var topInset: CGFloat = 14
     var onAction: (Action) -> Void = { _ in }
@@ -76,20 +79,24 @@ struct PopupView: View {
 
     private let ear = PopupModel.ear
 
+    /// 0 = inside the notch, 1 = fully out.
+    private var reveal: CGFloat { model.previewReveal ?? (model.expanded ? 1 : 0) }
+
     var body: some View {
-        content
+        let r = reveal
+        return content
             .padding(.top, model.topInset)
             .padding(.bottom, 18)
             .padding(.horizontal, 28 + ear)
             .frame(width: PopupModel.width + 2 * ear)
-            .opacity(model.expanded ? 1 : 0)
-            .scaleEffect(model.expanded ? 1 : 0.85, anchor: .top)
+            .opacity(model.previewReveal == nil ? r : min(1, max(0, (r - 0.45) / 0.55)))
+            .scaleEffect(0.85 + 0.15 * r, anchor: .top)
             .background(alignment: .top) {
                 GeometryReader { geo in
-                    NotchShape(topRadius: ear, bottomRadius: model.expanded ? 24 : 10)
+                    NotchShape(topRadius: ear, bottomRadius: 10 + 14 * r)
                         .fill(Color.black)
-                        .frame(width: model.expanded ? geo.size.width : model.collapsedSize.width + 2 * ear,
-                               height: model.expanded ? geo.size.height : model.collapsedSize.height)
+                        .frame(width: model.collapsedSize.width + 2 * ear + (geo.size.width - model.collapsedSize.width - 2 * ear) * r,
+                               height: model.collapsedSize.height + (geo.size.height - model.collapsedSize.height) * r)
                         .frame(maxWidth: .infinity, alignment: .top)
                 }
             }
@@ -133,6 +140,14 @@ struct PopupView: View {
                     Text(tr("Answer", "Antwort"))
                         .foregroundColor(.white.opacity(0.25))
                         .allowsHitTesting(false)
+                }
+                if model.isPreview, model.isKey {
+                    // A drawn stand-in for the focused field: typed text and the caret.
+                    HStack(spacing: 1) {
+                        Text(model.input).foregroundColor(.white.opacity(0.85))
+                        Rectangle().fill(Color.accentColor).frame(width: 2, height: 20)
+                            .opacity(model.previewCaret ? 1 : 0)
+                    }
                 }
                 if !model.isPreview {
                     TextField("", text: $model.input)
