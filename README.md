@@ -3,7 +3,7 @@
 Learn vocabulary while you work. Every few minutes a small black card drops out of your MacBook's notch (or the top of the screen), asks you something, and stays until you answer.
 
 <p align="center">
-  <img src="docs/question.png" width="420" alt="A card asking 'la casa' with an Answer field">
+  <img src="docs/question.png" width="420" alt="A card asking '今週' with an Answer field">
   <img src="docs/wrong.png" width="420" alt="A wrong answer crossed out, with the right answer below">
 </p>
 

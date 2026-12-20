@@ -8,15 +8,15 @@ enum PreviewRenderer {
         let url = URL(fileURLWithPath: folder, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let states: [(String, String, String, PopupModel.Phase, String)] = [
-            ("question", "la casa", "the house\nPlural: las casas", .question, ""),
-            ("wrong", "la casa", "the house\nPlural: las casas", .checked(.wrong), "the car"),
+            ("question", "今週", "this week\nこんしゅう", .question, ""),
+            ("wrong", "今週", "this week\nこんしゅう", .checked(.wrong), "next week"),
             ("revealed", "eventually", "schließlich, irgendwann\nnot \"possibly\"", .revealed, ""),
         ]
         for (name, prompt, answer, phase, input) in states {
             let model = PopupModel()
             model.prompt = prompt
             model.answer = answer
-            model.deckTitle = "Spanish"
+            model.deckTitle = "日本語"
             model.phase = phase
             model.input = input
             model.expanded = true

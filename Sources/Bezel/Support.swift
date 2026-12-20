@@ -247,3 +247,45 @@ final class HotKey {
         isRegistered = status == noErr
     }
 }
+
+// MARK: - Mark
+
+/// Bezel's mark: a line that dips into a notch, with a card inside. Same shape as the app icon
+/// (scripts/make-icon.swift), drawn in a 100 × 100 box with y pointing down.
+enum BezelMark {
+    static func path() -> NSBezierPath {
+        let p = NSBezierPath()
+        p.move(to: NSPoint(x: 6, y: 40))
+        p.line(to: NSPoint(x: 20, y: 40))
+        p.curve(to: NSPoint(x: 34, y: 58), controlPoint1: NSPoint(x: 28, y: 40), controlPoint2: NSPoint(x: 26, y: 58))
+        p.line(to: NSPoint(x: 66, y: 58))
+        p.curve(to: NSPoint(x: 80, y: 40), controlPoint1: NSPoint(x: 74, y: 58), controlPoint2: NSPoint(x: 72, y: 40))
+        p.line(to: NSPoint(x: 94, y: 40))
+        p.move(to: NSPoint(x: 41, y: 46.5))
+        p.line(to: NSPoint(x: 59, y: 46.5))
+        p.lineCapStyle = .round
+        p.lineJoinStyle = .round
+        return p
+    }
+
+    /// A template image for the menu bar: the mark only, as wide as a menu bar icon.
+    static let menuBarImage: NSImage = {
+        let size = NSSize(width: 24, height: 16)
+        let image = NSImage(size: size, flipped: true) { _ in
+            let p = path()
+            // The mark spans x 6…94 and y 40…58: fit it to the width, centered vertically
+            let scale = 22.0 / 88
+            var t = AffineTransform()
+            t.translate(x: 1 - 6 * scale, y: size.height / 2 - 49 * scale)
+            t.scale(scale)
+            p.transform(using: t)
+            p.lineWidth = 1.7
+            NSColor.black.setStroke()
+            p.stroke()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Bezel"
+        return image
+    }()
+}

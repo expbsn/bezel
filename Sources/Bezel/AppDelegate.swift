@@ -58,8 +58,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
 
         if CommandLine.arguments.contains("--show-now") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.showCard(force: true) }
             let args = CommandLine.arguments
+            // For screenshots: `--show-now --demo-card <front> <back>` shows that card and records nothing
+            if let i = args.firstIndex(of: "--demo-card"), i + 2 < args.count {
+                let title = args.firstIndex(of: "--demo-deck").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } ?? "Demo"
+                let card = Card(deckID: "demo", deckTitle: title, front: args[i + 1], back: args[i + 2])
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    self.popup.present(StudyItem(card: card, promptSide: .front), mode: .quiz,
+                                       hotkeyLabel: HotkeyPreset.all[0].label) { _, _ in }
+                }
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.showCard(force: true) }
+            }
             if let i = args.firstIndex(of: "--demo-answer"), i + 1 < args.count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.popup.debugAnswer(args[i + 1]) }
             }
@@ -202,10 +212,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateIcon() {
         let paused = settings.pausedUntil != nil
-        let image = NSImage(systemSymbolName: paused ? "pause.circle" : "rectangle.topthird.inset.filled",
-                            accessibilityDescription: "Bezel")
-        image?.isTemplate = true
-        statusItem.button?.image = image
+        statusItem.button?.image = BezelMark.menuBarImage
+        // Paused: the mark fades like a disabled control
+        statusItem.button?.appearsDisabled = paused
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
