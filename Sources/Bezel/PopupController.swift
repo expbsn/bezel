@@ -54,6 +54,12 @@ final class PopupController {
             if self.engagedAt == nil { self.engagedAt = Date() }
             if self.model.phase == .question { self.model.focusRequest += 1 }
         }
+        // Marked text from an input method changes the field editor without reaching `input`.
+        NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self, let editor = note.object as? NSTextView, editor.window === self.panel else { return }
+            let composing = editor.hasMarkedText()
+            if self.model.composing != composing { self.model.composing = composing }
+        }
         NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
             self?.model.isKey = false
         }
@@ -90,6 +96,7 @@ final class PopupController {
         engagedAt = nil
         model.hotkeyLabel = hotkeyLabel
         model.input = ""
+        model.composing = false
         model.expanded = false
         model.isKey = false
 
@@ -146,6 +153,16 @@ final class PopupController {
     func debugType(_ text: String) {
         focus()
         model.input = text
+    }
+
+    /// For checking input methods: `text` as still-composing (marked) text, the way a Japanese IME holds it.
+    func debugCompose(_ text: String) {
+        focus()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            (self.panel.firstResponder as? NSTextView)?.setMarkedText(
+                text, selectedRange: NSRange(location: text.utf16.count, length: 0),
+                replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
     }
 
     private func focus() {

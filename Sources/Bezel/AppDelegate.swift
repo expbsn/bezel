@@ -73,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let i = args.firstIndex(of: "--demo-type"), i + 1 < args.count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.popup.debugType(args[i + 1]) }
             }
+            if let i = args.firstIndex(of: "--demo-compose"), i + 1 < args.count {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.popup.debugCompose(args[i + 1]) }
+            }
             if let i = args.firstIndex(of: "--demo-answer"), i + 1 < args.count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.popup.debugAnswer(args[i + 1]) }
             }

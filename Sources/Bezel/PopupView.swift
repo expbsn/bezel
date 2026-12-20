@@ -53,6 +53,8 @@ final class PopupModel: ObservableObject {
     @Published var deckTitle = ""
     @Published var phase: Phase = .question
     @Published var input = ""
+    /// An input method (Japanese, Chinese, …) is still composing: `input` stays empty until it commits.
+    @Published var composing = false
     @Published var expanded = false
     @Published var isKey = false
     @Published var focusRequest = 0
@@ -127,7 +129,7 @@ struct PopupView: View {
         switch model.phase {
         case .question:
             ZStack {
-                if model.input.isEmpty {
+                if model.input.isEmpty && !model.composing {
                     Text(tr("Answer", "Antwort"))
                         .foregroundColor(.white.opacity(0.25))
                         .allowsHitTesting(false)
