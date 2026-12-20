@@ -106,6 +106,45 @@ final class HabbitSyncTests: XCTestCase {
         XCTAssertEqual(library.schedule(of: "C1")?.due, now.addingTimeInterval(3 * 86400))
     }
 
+    /// Exactly what Habbit's `BezelExchange` writes: no `lastReview` for new cards, whole-second dates.
+    func testReadsHabbitsCardsFile() throws {
+        let json = """
+        {
+          "decks" : [
+            {
+              "cards" : [
+                {
+                  "back" : "das Haus",
+                  "due" : "2026-12-20T10:00:00Z",
+                  "front" : "la casa",
+                  "id" : "8C1F5E2A-0000-0000-0000-000000000001",
+                  "memory" : { "ease" : 2.5, "interval" : 0, "lapses" : 0, "repetitions" : 0 }
+                },
+                {
+                  "back" : "der Hund",
+                  "due" : "2026-12-23T10:00:00Z",
+                  "front" : "el perro",
+                  "id" : "8C1F5E2A-0000-0000-0000-000000000002",
+                  "lastReview" : "2026-12-20T10:00:00Z",
+                  "memory" : { "ease" : 2.5, "interval" : 3, "lapses" : 0, "repetitions" : 2 }
+                }
+              ],
+              "id" : "D1",
+              "title" : "Spanisch"
+            }
+          ],
+          "exportedAt" : "2026-12-20T11:00:00Z",
+          "version" : 1
+        }
+        """
+        let file = try HabbitSync.decoder.decode(HabbitSync.CardsFile.self, from: Data(json.utf8))
+        let library = HabbitLibrary(folder: folder, overlayURL: nil)
+        library.apply(file)
+        let at = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-20T12:00:00Z"))
+        XCTAssertEqual(library.next(from: library.decks, direction: .frontToBack, now: at)?.prompt, "la casa")
+        XCTAssertEqual(library.schedule(of: "8C1F5E2A-0000-0000-0000-000000000002")?.memory.interval, 3)
+    }
+
     func testReviewEventFormat() throws {
         let event = HabbitSync.ReviewEvent(id: "E1", cardID: "C1", deckID: "D1", recall: .hard,
                                            at: Date(timeIntervalSince1970: 1_800_000_000), seconds: 12, device: "Mac")

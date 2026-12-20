@@ -1,4 +1,4 @@
-.PHONY: build app install run test clean
+.PHONY: build app dmg install run test clean
 
 build:
 	swift build
@@ -8,6 +8,9 @@ test:
 
 app:
 	./scripts/build-app.sh
+
+dmg:
+	./scripts/make-dmg.sh
 
 install: app
 	pkill -x Bezel || true

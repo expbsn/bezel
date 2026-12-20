@@ -21,6 +21,12 @@ curl -fsSL https://raw.githubusercontent.com/expbsn/bezel/main/install.sh | bash
 
 This downloads the latest release (or builds it from source if there is none, which needs `xcode-select --install`), puts `Bezel.app` into `/Applications` and starts it. Requires macOS 13 or newer.
 
+Or build a DMG to drag into Applications (signed and notarized when a Developer ID certificate is available, see the top of the script):
+
+```bash
+make dmg
+```
+
 To build it yourself:
 
 ```bash
@@ -83,6 +89,18 @@ Bezel uses a simple Leitner system. Each card (and, in mixed mode, each directio
 | knew it again | 10 min → 1 h → 5 h → 1 day → 3 days → 1 week → 3 weeks → 2 months |
 
 Due cards come first, missed cards before everything else; otherwise you get a new card. Bezel waits while you're away from the computer or the screen is locked. Progress is saved in `~/Library/Application Support/Bezel/progress.json`. Editing a card's text resets that card.
+
+## Learning together with Habbit
+
+[Habbit](https://apps.apple.com/) (iPhone) has flashcards of its own. With Bezel they become one: Bezel asks Habbit's cards on the Mac, and every answer counts in Habbit, both for the card's schedule and as learning minutes.
+
+It works through iCloud Drive, nothing to set up: when Habbit's folder is there (`iCloud Drive/Habbit/Bezel`), Bezel uses it. You can switch between Habbit's cards and your own folder in Menu → Decks.
+
+- Habbit writes `cards.json`: every deck and card and when it is due (Habbit's SM-2 schedule).
+- Bezel asks only cards that are due and writes one small file per answer into `reviews/`, with the time it took (capped at 90 seconds).
+- Habbit applies each answer to its card, books the time as a study session for the city and deletes the file.
+
+Bezel never changes Habbit's data directly and Habbit never edits a file Bezel writes, so the two can't overwrite each other. The format lives in [`HabbitSync.swift`](Sources/BezelCore/HabbitSync.swift).
 
 ## Uninstall
 
