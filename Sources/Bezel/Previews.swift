@@ -20,6 +20,7 @@ enum PreviewRenderer {
             model.phase = phase
             model.input = input
             model.expanded = true
+            model.isPreview = true
             model.topInset = 22
             let view = PopupView(model: model).fixedSize().padding(.horizontal, 40).padding(.bottom, 40)
                 .background(Color(white: 0.93))

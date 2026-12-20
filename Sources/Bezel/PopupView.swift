@@ -57,7 +57,9 @@ final class PopupModel: ObservableObject {
     @Published var isKey = false
     @Published var focusRequest = 0
 
-    var hotkeyLabel = "⌃⌥Space"
+    var hotkeyLabel = "ctrl + shift + space"
+    /// README images: ImageRenderer cannot draw text fields.
+    var isPreview = false
     var collapsedSize = CGSize(width: 200, height: 0)
     var topInset: CGFloat = 14
     var onAction: (Action) -> Void = { _ in }
@@ -130,11 +132,13 @@ struct PopupView: View {
                         .foregroundColor(.white.opacity(0.25))
                         .allowsHitTesting(false)
                 }
-                TextField("", text: $model.input)
-                    .textFieldStyle(.plain)
-                    .foregroundColor(.white.opacity(0.85))
-                    .multilineTextAlignment(.center)
-                    .focused($fieldFocused)
+                if !model.isPreview {
+                    TextField("", text: $model.input)
+                        .textFieldStyle(.plain)
+                        .foregroundColor(.white.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .focused($fieldFocused)
+                }
             }
             .font(.system(size: 17))
 
@@ -142,8 +146,8 @@ struct PopupView: View {
             answerText(opacity: 0.6)
             if model.phase == .revealed {
                 HStack(spacing: 24) {
-                    smallButton(tr("Again  1", "Nochmal  1")) { model.onAction(.again) }
-                    smallButton(tr("Knew it  ↩", "Gewusst  ↩")) { model.onAction(.knewIt) }
+                    smallButton(tr("Again (1)", "Nochmal (1)")) { model.onAction(.again) }
+                    smallButton(tr("Knew it (enter)", "Gewusst (enter)")) { model.onAction(.knewIt) }
                 }
                 .padding(.top, 4)
             }
@@ -158,8 +162,8 @@ struct PopupView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 answerText(opacity: 0.7)
                 HStack(spacing: 24) {
-                    smallButton(tr("Continue  ↩", "Weiter  ↩")) { model.onAction(.continueAfterWrong) }
-                    smallButton(tr("I was right  ⌘↩", "War richtig  ⌘↩")) { model.onAction(.overrideCorrect) }
+                    smallButton(tr("Continue (enter)", "Weiter (enter)")) { model.onAction(.continueAfterWrong) }
+                    smallButton(tr("I was right (cmd + enter)", "War doch richtig (cmd + enter)")) { model.onAction(.overrideCorrect) }
                 }
                 .padding(.top, 4)
             } else {
@@ -179,12 +183,12 @@ struct PopupView: View {
             switch model.phase {
             case .question:
                 return model.isKey
-                    ? tr("↩ check · empty ↩ reveal · esc later", "↩ prüfen · leer ↩ aufdecken · esc später")
-                    : tr("\(model.hotkeyLabel) to answer", "\(model.hotkeyLabel) zum Antworten")
+                    ? tr("enter: check · empty + enter: show answer · esc: later", "enter: prüfen · leer + enter: Lösung zeigen · esc: später")
+                    : tr("\(model.hotkeyLabel) or click to answer", "\(model.hotkeyLabel) oder klicken zum Antworten")
             case .display, .message:
-                return model.isKey ? tr("↩ done", "↩ fertig") : tr("\(model.hotkeyLabel) done", "\(model.hotkeyLabel) fertig")
+                return model.isKey ? tr("enter: done", "enter: fertig") : tr("\(model.hotkeyLabel): done", "\(model.hotkeyLabel): fertig")
             case .revealed, .checked(.wrong):
-                return model.isKey ? "" : tr("\(model.hotkeyLabel) continue", "\(model.hotkeyLabel) weiter")
+                return model.isKey ? "" : tr("\(model.hotkeyLabel): continue", "\(model.hotkeyLabel): weiter")
             case .checked:
                 return model.phase == .checked(.almost) ? tr("almost – mind the spelling", "fast – achte auf die Schreibweise") : ""
             }

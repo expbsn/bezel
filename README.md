@@ -30,13 +30,15 @@ make install
 
 ## Use
 
-| | |
+| Keys | What happens |
 |---|---|
-| **⌃⌥Space** | No card visible: show one now. Card visible: start answering. |
-| **↩** | Check your answer. With an empty field: reveal the answer. |
-| **1 / ↩** | After revealing: didn't know it / knew it. |
-| **⌘↩** | Your answer was marked wrong but was right (e.g. a synonym). |
+| **ctrl + shift + space** | No card visible: show one now. Card visible: start answering. |
+| **enter** | Check your answer. With an empty field: show the answer. |
+| **1** / **enter** | After showing the answer: didn't know it / knew it. |
+| **cmd + enter** | Your answer was marked wrong but was right (e.g. a synonym). |
 | **esc** | Not now. The card is skipped without counting. |
+
+The shortcut can be changed in the menu. (Bezel avoids ctrl + space and ctrl + option + space, which macOS uses to switch the keyboard language.)
 
 You can also click the card instead of pressing the shortcut. In "just show" mode, the shortcut or ↩ closes the card.
 

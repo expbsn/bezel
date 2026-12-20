@@ -14,15 +14,19 @@ func tr(_ en: String, _ de: String) -> String { Lang.german ? de : en }
 // MARK: - Settings
 
 struct HotkeyPreset {
+    /// Written out, e.g. "ctrl + shift + space": easier to read than ⌃⇧ symbols.
     let label: String
     let keyCode: UInt32
     let modifiers: UInt32
 
+    // Not ctrl + space / ctrl + option + space: macOS uses those to switch the keyboard language.
     static let all: [HotkeyPreset] = [
-        HotkeyPreset(label: "⌃⌥Space", keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | optionKey)),
-        HotkeyPreset(label: "⌃⇧Space", keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | shiftKey)),
-        HotkeyPreset(label: "⌃⌥⌘Space", keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | optionKey | cmdKey)),
-        HotkeyPreset(label: "⌃⌥B", keyCode: UInt32(kVK_ANSI_B), modifiers: UInt32(controlKey | optionKey)),
+        HotkeyPreset(label: tr("ctrl + shift + space", "ctrl + shift + Leertaste"),
+                     keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | shiftKey)),
+        HotkeyPreset(label: tr("ctrl + option + cmd + space", "ctrl + option + cmd + Leertaste"),
+                     keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | optionKey | cmdKey)),
+        HotkeyPreset(label: "ctrl + option + B", keyCode: UInt32(kVK_ANSI_B), modifiers: UInt32(controlKey | optionKey)),
+        HotkeyPreset(label: "ctrl + shift + B", keyCode: UInt32(kVK_ANSI_B), modifiers: UInt32(controlKey | shiftKey)),
     ]
 }
 
@@ -207,6 +211,8 @@ enum SampleDeck {
 final class HotKey {
     static let shared = HotKey()
     var action: (() -> Void)?
+    /// False if another app already owns this shortcut.
+    private(set) var isRegistered = false
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
 
@@ -223,5 +229,6 @@ final class HotKey {
         let id = EventHotKeyID(signature: OSType(0x425A_4C31), id: 1) // "BZL1"
         let status = RegisterEventHotKey(preset.keyCode, preset.modifiers, id, GetApplicationEventTarget(), 0, &hotKeyRef)
         if status != noErr { NSLog("Bezel: could not register hotkey \(preset.label) (\(status))") }
+        isRegistered = status == noErr
     }
 }

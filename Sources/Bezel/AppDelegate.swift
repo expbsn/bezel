@@ -160,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        menu.addItem(item(tr("Show a card now", "Jetzt eine Karte") + "   " + settings.hotkey.label) { [weak self] in
+        menu.addItem(item(tr("Show a card now", "Jetzt eine Karte zeigen")) { [weak self] in
             self?.showCard(force: true)
         })
 
@@ -248,7 +248,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             e.state = settings.hotkeyIndex == index ? .on : .off
             hotkeys.addItem(e)
         }
-        menu.addItem(submenu(tr("Shortcut", "Tastenkürzel"), hotkeys))
+        if !HotKey.shared.isRegistered {
+            hotkeys.addItem(.separator())
+            hotkeys.addItem(disabled(tr("⚠︎ Taken by another app, pick another", "⚠︎ Von anderer App belegt, bitte anderes wählen")))
+        }
+        menu.addItem(submenu(tr("Shortcut", "Tastenkürzel") + ": " + settings.hotkey.label, hotkeys))
 
         let repeatItem = item(tr("Repeat Missed Cards Soon", "Falsche Karten bald wiederholen")) { [weak self] in
             guard let self else { return }
