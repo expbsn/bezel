@@ -184,6 +184,9 @@ final class PopupController {
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
+        // While an input method is composing (Japanese, Chinese, …), return and esc belong to it:
+        // the first return turns つく into 着く, it must not check an answer that is still empty.
+        if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return false }
         let cmd = event.modifierFlags.contains(.command)
         switch Int(event.keyCode) {
         case 36, 76: // return, enter

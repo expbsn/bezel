@@ -104,6 +104,8 @@ You can also click the card instead of pressing the shortcut. In "just show" mod
 
 Typed answers are forgiving: case, punctuation and accents don't matter much, a small typo counts as right (you'll see the correct spelling), and for answers like `house, home` or `(to) run` either part is accepted.
 
+Japanese answers can be typed in kanji, kana or romaji: for `着(つ)く` (furigana in brackets), `着く`, `つく`, `ツク`, `tsuku` and `tuku` all count.
+
 Everything else lives in the menu bar icon: decks, mode, side, how often cards appear, the shortcut, pause, and today's score.
 
 ## Deck format

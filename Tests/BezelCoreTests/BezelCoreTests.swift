@@ -78,6 +78,42 @@ final class AnswerCheckerTests: XCTestCase {
         XCTAssertEqual(AnswerChecker.check("hello", against: "hi / hello"), .correct)
     }
 
+    /// Cards written like Habbit's: kanji with the reading in brackets.
+    func testJapaneseWithFurigana() {
+        XCTAssertEqual(AnswerChecker.check("着く", against: "着(つ)く"), .correct)
+        XCTAssertEqual(AnswerChecker.check("つく", against: "着(つ)く"), .correct)
+        XCTAssertEqual(AnswerChecker.check("ツク", against: "着(つ)く"), .correct)
+        XCTAssertEqual(AnswerChecker.check("今週", against: "今週(こんしゅう)"), .correct)
+        XCTAssertEqual(AnswerChecker.check("こんしゅう", against: "今週(こんしゅう)"), .correct)
+        XCTAssertEqual(AnswerChecker.check("食べ物", against: "食(た)べ物(もの)"), .correct)
+        XCTAssertEqual(AnswerChecker.check("たべもの", against: "食(た)べ物(もの)"), .correct)
+        XCTAssertEqual(AnswerChecker.check("どう", against: "どう？"), .correct)
+        XCTAssertEqual(AnswerChecker.check("来週", against: "今週(こんしゅう)"), .wrong)
+        XCTAssertEqual(AnswerChecker.check("出る", against: "着(つ)く"), .wrong)
+        XCTAssertNil(AnswerChecker.reading(of: "(to) run"))
+    }
+
+    func testRomajiForKanaAnswers() {
+        XCTAssertEqual(AnswerChecker.check("tsuku", against: "着(つ)く"), .correct)
+        XCTAssertEqual(AnswerChecker.check("tuku", against: "着(つ)く"), .correct)
+        XCTAssertEqual(AnswerChecker.check("konshuu", against: "今週(こんしゅう)"), .correct)
+        XCTAssertEqual(AnswerChecker.check("konshū", against: "今週(こんしゅう)"), .correct)
+        XCTAssertEqual(AnswerChecker.check("konsyu", against: "今週(こんしゅう)"), .correct)
+        XCTAssertEqual(AnswerChecker.check("gakko", against: "がっこう"), .correct)
+        XCTAssertEqual(AnswerChecker.check("chotto", against: "ちょっと"), .correct)
+        XCTAssertEqual(AnswerChecker.check("Ookii", against: "大(おお)きい"), .correct)
+        XCTAssertEqual(AnswerChecker.check("kon'ya", against: "今夜(こんや)"), .correct)
+        XCTAssertEqual(AnswerChecker.check("konya", against: "今夜(こんや)"), .correct)
+        XCTAssertEqual(AnswerChecker.check("shimbun", against: "新聞(しんぶん)"), .correct)
+        XCTAssertEqual(AnswerChecker.check("issho ni", against: "一緒(いっしょ)に"), .correct)
+        XCTAssertEqual(AnswerChecker.check("hitagashi", against: "東口(ひがしぐち)"), .wrong)
+        XCTAssertEqual(AnswerChecker.check("higashiguti", against: "東口(ひがしぐち)"), .correct)
+        XCTAssertEqual(AnswerChecker.check("raishuu", against: "今週(こんしゅう)"), .wrong)
+        XCTAssertEqual(AnswerChecker.check("taberu", against: "食(た)べ物(もの)"), .wrong)
+        // A German answer is not read as romaji.
+        XCTAssertEqual(AnswerChecker.check("tsuku", against: "ankommen"), .wrong)
+    }
+
     func testTyposAndAccents() {
         XCTAssertEqual(AnswerChecker.check("adios", against: "adiós"), .almost)
         XCTAssertEqual(AnswerChecker.check("hosue", against: "house"), .almost)
