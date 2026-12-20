@@ -142,6 +142,12 @@ final class PopupController {
         handle(.submit)
     }
 
+    /// For screenshots: the answer field focused and holding `text`, nothing checked.
+    func debugType(_ text: String) {
+        focus()
+        model.input = text
+    }
+
     private func focus() {
         panel.makeKeyAndOrderFront(nil)
         model.focusRequest += 1

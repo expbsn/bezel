@@ -70,6 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.showCard(force: true) }
             }
+            if let i = args.firstIndex(of: "--demo-type"), i + 1 < args.count {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.popup.debugType(args[i + 1]) }
+            }
             if let i = args.firstIndex(of: "--demo-answer"), i + 1 < args.count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.popup.debugAnswer(args[i + 1]) }
             }
