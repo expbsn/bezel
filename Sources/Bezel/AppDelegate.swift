@@ -192,8 +192,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             let recall: Recall?
             switch outcome {
-            // Practice answers count like any other: practice only picks cards with short intervals,
-            // and a card answered in the last hours is not picked again (HabbitLibrary.practicePause).
+            // A card known in practice keeps its plan (Memory.outcome), its time still counts; and a card
+            // answered in the last hours is not picked again (HabbitLibrary.practicePause).
             case .correct: recall = .good
             case .wrong: recall = .again
             case .shown: recall = nil

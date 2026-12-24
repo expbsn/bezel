@@ -79,15 +79,16 @@ public final class HabbitLibrary {
         deck.cards.filter { (schedule(of: $0.id)?.due ?? .distantFuture) <= now }.count
     }
 
-    /// The card that is most overdue, or nil if nothing is due.
+    /// The card to ask next, or nil if nothing is due: one that is just being learnt, so it is not
+    /// forgotten behind the others, then the most overdue. The same order as in Habbit.
     public func next<R: RandomNumberGenerator>(from decks: [Deck], direction: Direction, now: Date = Date(),
                                                avoiding lastCardID: String? = nil, using rng: inout R) -> StudyItem? {
-        let due = decks.flatMap(\.cards).compactMap { card -> (Card, Date)? in
+        let due = decks.flatMap(\.cards).compactMap { card -> (Card, Date, learning: Bool)? in
             guard let s = schedule(of: card.id), s.due <= now else { return nil }
-            return (card, s.due)
+            return (card, s.due, s.memory.isLearning && lastReview(of: card.id) != nil)
         }
         let pool = due.count > 1 ? due.filter { $0.0.id != lastCardID } : due
-        guard let card = pool.min(by: { $0.1 < $1.1 })?.0 else { return nil }
+        guard let card = pool.min(by: { $0.learning == $1.learning ? $0.1 < $1.1 : $0.learning })?.0 else { return nil }
         return Self.item(card, direction: direction, using: &rng)
     }
 
@@ -150,12 +151,15 @@ public final class HabbitLibrary {
 
     /// Writes the answer for Habbit and updates the card's schedule here.
     public func record(_ item: StudyItem, recall: Recall?, seconds: Int, device: String, now: Date = Date()) throws {
+        // The files hold whole seconds. With a fraction kept here, the answer would look newer than Habbit's
+        // copy of the very same answer, and Bezel would hold on to its own plan until it is started again.
+        let now = Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded(.down))
         let event = HabbitSync.ReviewEvent(cardID: item.card.id, deckID: String(item.card.deckID.dropFirst("habbit:".count)),
                                            recall: recall, at: now, seconds: seconds, device: device)
         try HabbitSync.writeReview(event, in: folder)
         if let recall, let current = schedule(of: item.card.id) {
-            let (memory, wait) = Memory.after(current.memory, recall)
-            overlay[item.card.id] = Overlay(memory: memory, due: now.addingTimeInterval(wait), reviewedAt: now)
+            let (memory, due) = Memory.outcome(current.memory, due: current.due, recall, at: now)
+            overlay[item.card.id] = Overlay(memory: memory, due: due, reviewedAt: now)
             saveOverlay()
         }
     }

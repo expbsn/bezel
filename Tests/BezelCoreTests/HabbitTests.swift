@@ -8,13 +8,35 @@ final class HabbitCompatibilityTests: XCTestCase {
         let (again, soon) = Memory.after(m, .again)
         XCTAssertTrue(soon == 60 && again.lapses == 0)
         var wait: TimeInterval
+        // Known once: again ten minutes later. Known twice: days.
+        (m, wait) = Memory.after(m, .good); XCTAssertTrue(m.isLearning && m.repetitions == 1 && wait == Memory.step)
         (m, wait) = Memory.after(m, .good); XCTAssertTrue(m.interval == 1 && wait == Memory.day)
-        (m, wait) = Memory.after(m, .good); XCTAssertEqual(m.interval, 3)
-        (m, wait) = Memory.after(m, .good); XCTAssertEqual(m.interval, 8)
+        for days in [2.0, 4, 10, 25] { (m, wait) = Memory.after(m, .good); XCTAssertEqual(m.interval, days) }
         let (forgot, _) = Memory.after(m, .again)
         XCTAssertTrue(forgot.repetitions == 0 && forgot.lapses == 1 && forgot.ease < m.ease)
         let (easy, _) = Memory.after(Memory(), .easy)
         XCTAssertTrue(easy.interval == 4 && easy.ease > 2.5)
+        let (hard, later) = Memory.after(Memory(), .hard)
+        XCTAssertTrue(hard.isLearning && later == Memory.step)
+    }
+
+    /// Same dates as Habbit's `practiceKeepsThePlan` and `dayStartsAtFour`
+    func testPlanMatchesHabbit() throws {
+        let c = Calendar.current
+        func date(_ day: Int, _ hour: Int) throws -> Date { try XCTUnwrap(c.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))) }
+        let noon = try date(23, 12)
+        var (m, due) = Memory.outcome(Memory(), due: noon, .good, at: noon)
+        XCTAssertEqual(due, noon.addingTimeInterval(Memory.step))
+        (m, due) = Memory.outcome(m, due: due, .good, at: noon.addingTimeInterval(300))
+        XCTAssertTrue(try m.interval == 1 && due == date(24, 4))
+        // Known before it is due: nothing moves. Not known: it does.
+        let early = Memory.outcome(m, due: due, .good, at: noon.addingTimeInterval(3600))
+        XCTAssertTrue(early.memory == m && early.due == due)
+        XCTAssertEqual(Memory.outcome(m, due: due, .again, at: noon.addingTimeInterval(3600)).memory.interval, 0)
+        // Half past midnight still belongs to the day before
+        XCTAssertEqual(Memory.outcome(m, due: due, .easy, at: due).memory.interval, 3)
+        let night = try date(25, 0).addingTimeInterval(1800)
+        XCTAssertEqual(Memory.outcome(m, due: due, .good, at: night).due, try date(26, 4))
     }
 
     func testParsesHabbitsExample() {
@@ -78,7 +100,7 @@ final class HabbitSyncTests: XCTestCase {
         XCTAssertEqual(first.prompt, "la casa")
 
         try library.record(first, recall: .good, seconds: 500, device: "Test", now: now)
-        // C1 is now a day away, so C2 comes next; C3 is not due.
+        // C1 comes back in ten minutes, so C2 comes next; C3 is not due.
         XCTAssertEqual(library.next(from: library.decks, direction: .frontToBack, now: now)?.card.id, "C2")
         try library.record(StudyItem(card: library.decks[0].cards[1], promptSide: .front), recall: .again, seconds: 5, device: "Test", now: now.addingTimeInterval(1))
         XCTAssertNil(library.next(from: library.decks, direction: .frontToBack, now: now.addingTimeInterval(11), avoiding: nil))
@@ -138,8 +160,9 @@ final class HabbitSyncTests: XCTestCase {
             t = t.addingTimeInterval(600)
         }
         XCTAssertEqual(Set(seen).count, 6, "\(seen)")
-        // A correct practice answer moved the card on: three days instead of one.
-        XCTAssertEqual(library.schedule(of: "W1")?.memory.interval, 3)
+        // Known before it was due: the plan stays.
+        XCTAssertEqual(library.schedule(of: "W1")?.memory.interval, 1)
+        XCTAssertEqual(library.schedule(of: "W1")?.due, now.addingTimeInterval(86400))
     }
 
     func testOverlayIsDroppedOnceHabbitCaughtUp() throws {
@@ -155,6 +178,31 @@ final class HabbitSyncTests: XCTestCase {
         updated.decks[0].cards[0].due = now.addingTimeInterval(3 * 86400)
         library.apply(updated)
         XCTAssertEqual(library.schedule(of: "C1")?.due, now.addingTimeInterval(3 * 86400))
+    }
+
+    /// Answers never fall on a whole second, the files only know whole ones: Habbit's plan must win all the same.
+    func testHabbitsPlanWinsForTheSameAnswer() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000.6)
+        let library = HabbitLibrary(folder: folder, overlayURL: nil)
+        library.apply(sampleFile(now: now))
+        let item = try XCTUnwrap(library.next(from: library.decks, direction: .frontToBack, now: now))
+        try library.record(item, recall: .good, seconds: 10, device: "Test", now: now)
+        let at = HabbitSync.readReviews(in: folder)[0].event.at
+        var updated = sampleFile(now: now)
+        updated.decks[0].cards[0].lastReview = at
+        updated.decks[0].cards[0].due = at.addingTimeInterval(1234)
+        library.apply(updated)
+        XCTAssertEqual(library.schedule(of: "C1")?.due, at.addingTimeInterval(1234))
+    }
+
+    /// A card known once comes back before the others that are due, however late they are.
+    func testCardsBeingLearntComeFirst() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let library = HabbitLibrary(folder: folder, overlayURL: nil)
+        library.apply(sampleFile(now: now))
+        try library.record(StudyItem(card: library.decks[0].cards[1], promptSide: .front), recall: .good, seconds: 5, device: "Test", now: now)
+        XCTAssertEqual(library.next(from: library.decks, direction: .frontToBack, now: now.addingTimeInterval(300))?.card.id, "C1")
+        XCTAssertEqual(library.next(from: library.decks, direction: .frontToBack, now: now.addingTimeInterval(601))?.card.id, "C2")
     }
 
     /// Exactly what Habbit's `BezelExchange` writes: no `lastReview` for new cards, whole-second dates.
